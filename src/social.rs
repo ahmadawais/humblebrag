@@ -38,7 +38,7 @@ impl Stat {
 
 const UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36";
 
-// Instagram, LinkedIn and Reddit serve public counts to link-preview bots.
+// X, Instagram, LinkedIn and Reddit serve public counts to link-preview bots.
 const PREVIEW_UA: &str = "facebookexternalhit/1.1";
 
 async fn get_ua(client: &reqwest::Client, url: &str, ua: &str) -> Result<String, String> {
@@ -166,9 +166,15 @@ async fn fetch_one(client: &reqwest::Client, site: &str, v: &Value) -> Result<Ve
         }
         "x" | "twitter" => {
             let h = id.trim_start_matches('@');
-            // Twitter's own embed timeline carries the count; fxtwitter is the fallback.
+            // X's embed timeline carries the count but is rate limited (30 requests
+            // per window). Then the profile page, then fxtwitter.
             let html = get_ua(client, &format!("https://syndication.twitter.com/srv/timeline-profile/screen-name/{h}"), UA).await.unwrap_or_default();
             if let Some(n) = num_after(&html, "\"followers_count\":") {
+                return stat(n, "followers", "");
+            }
+            // The profile's data: description:"...",followers:N,following:N
+            let html = get_ua(client, &format!("https://x.com/{h}"), PREVIEW_UA).await.unwrap_or_default();
+            if let Some(n) = num_after(&html, ",followers:") {
                 return stat(n, "followers", "");
             }
             let d = get_json(client, &format!("https://api.fxtwitter.com/{h}")).await?;

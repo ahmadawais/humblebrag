@@ -4,8 +4,8 @@
 //! * Bulk API: up to 128 unscoped packages × 365 days per request.
 //! * Scoped packages (no bulk support): 540-day windows, fetched concurrently.
 //! * HTTP/2 + connection reuse + gzip/brotli, bounded concurrency, 429-aware retry.
-//! * Incremental on-disk cache: finalized days are never fetched twice, so
-//!   re-runs only fetch the last few days.
+//! * Incremental on-disk cache: final days are never fetched twice, so
+//!   re-runs only fetch the last 180 days.
 
 use chrono::{Duration, NaiveDate, Utc};
 use futures::stream::{self, StreamExt};
@@ -31,7 +31,10 @@ const REGISTRY: &str = "https://registry.npmjs.org";
 const BULK_MAX: usize = 128;
 const BULK_DAYS: i64 = 365;
 const SINGLE_DAYS: i64 = 540;
-const FINAL_LAG: i64 = 3; // days before data is considered final & cacheable
+// Days before a count is final and never fetched again. npm sometimes reports
+// zeros for a day and fills them in weeks later. Refetching this many days
+// costs no extra requests, because it fits in one bulk (365-day) window.
+const FINAL_LAG: i64 = 180;
 const DEFAULT_RATE: f64 = 0.4; // sustained req/s to api.npmjs.org (0 = unlimited)
 const DEFAULT_BURST: u64 = 10;
 const REPORT_HTML: &str = include_str!("report.html");
@@ -96,15 +99,20 @@ static EXACT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new
 fn cache_path(pkg: &str) -> PathBuf {
     cache_dir().join(format!("{}.json", pkg.replace('/', "__")))
 }
-/// Finalized days are always reused; the trailing not-yet-final days are reused
-/// only while the cache entry is younger than `ttl` seconds.
-fn load_cache(pkg: &str, ttl: u64) -> Option<(NaiveDate, Vec<u64>, Option<NaiveDate>)> {
-    let mut c: Cache = serde_json::from_slice(&std::fs::read(cache_path(pkg)).ok()?).ok()?;
+/// Returns the start date, the daily counts, how many leading days need no
+/// refetch, and the package's creation date. Final days are always reused; the
+/// rest only while the entry is younger than `ttl` seconds. Days that need a
+/// refetch keep their old counts, in case the request fails.
+fn load_cache(pkg: &str, ttl: u64, final_through: NaiveDate) -> Option<(NaiveDate, Vec<u64>, usize, Option<NaiveDate>)> {
+    let c: Cache = serde_json::from_slice(&std::fs::read(cache_path(pkg)).ok()?).ok()?;
+    let start = parse_date(&c.start)?;
+    let mut good = c.days.len();
     if now_secs().saturating_sub(c.at) > ttl {
-        let fin = c.fin.unwrap_or(c.days.len()).min(c.days.len());
-        c.days.truncate(fin);
+        // `fin` from older versions can mark recent days final; cap it.
+        let cap = ((final_through - start).num_days() + 1).max(0) as usize;
+        good = good.min(c.fin.unwrap_or(good)).min(cap);
     }
-    Some((parse_date(&c.start)?, c.days, c.born.as_deref().and_then(parse_date)))
+    Some((start, c.days, good, c.born.as_deref().and_then(parse_date)))
 }
 fn save_cache(pkg: &str, start: NaiveDate, days: &[u64], fin: usize, born: Option<NaiveDate>) {
     let _ = std::fs::create_dir_all(cache_dir());
@@ -442,15 +450,15 @@ async fn fetch_all(
     let mut need: BTreeMap<(NaiveDate, bool), Vec<String>> = BTreeMap::new();
     let mut born: HashMap<String, NaiveDate> = HashMap::new();
     for p in pkgs {
-        let cached = if use_cache { load_cache(p, ttl) } else { None };
-        if let (false, Some((_, _, Some(b)))) = (exact, &cached) {
+        let cached = if use_cache { load_cache(p, ttl, final_through) } else { None };
+        if let (false, Some((_, _, _, Some(b)))) = (exact, &cached) {
             born.insert(p.clone(), *b);
         }
-        let (start, days) = match cached {
-            Some((s, d, _)) if s <= from => (s, d),
-            _ => (from, vec![]),
+        let (start, days, good) = match cached {
+            Some((s, d, good, _)) if s <= from => (s, d, good),
+            _ => (from, vec![], 0),
         };
-        let fetch_from = start + Duration::days(days.len() as i64);
+        let fetch_from = start + Duration::days(good as i64);
         if fetch_from <= to {
             need.entry((fetch_from, p.starts_with('@'))).or_default().push(p.clone());
         }
@@ -537,15 +545,17 @@ async fn fetch_all(
         }
     }
 
-    // Pad to `to`, persist finalized portion.
+    // Pad to `to`. Save only packages fetched in this run, up to `to`: saving
+    // marks every stored day as fresh.
+    let fetched: BTreeSet<&String> = need.values().flatten().collect();
     for (pkg, s) in series.iter_mut() {
         let want = (to - s.start).num_days() as usize + 1;
         if s.days.len() < want {
             s.days.resize(want, 0);
         }
-        if use_cache && !failed.contains(pkg) {
+        if use_cache && fetched.contains(pkg) && !failed.contains(pkg) {
             let keep = ((final_through.min(to) - s.start).num_days() + 1).max(0) as usize;
-            save_cache(pkg, s.start, &s.days, keep, born.get(pkg).copied());
+            save_cache(pkg, s.start, &s.days[..want], keep, born.get(pkg).copied());
         }
     }
     if !failed.is_empty() {
@@ -604,7 +614,7 @@ OPTIONS:
   --burst <n>         initial burst before pacing kicks in (default 10)
   --exact             don't skip windows before a package's first publish
                       (counts downloads of earlier, unpublished owners of a reused name)
-  --fresh             refetch recent days now (finalized history still cached)
+  --fresh             refetch the last 180 days now (older history stays cached)
   --no-cache          ignore and don't write the on-disk cache
   -V, --version       print version
 

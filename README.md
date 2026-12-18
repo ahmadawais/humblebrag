@@ -144,7 +144,7 @@ humblebrag reads these public counts without logging in:
 
 For any other site, such as Quora, type in your follower count and update it by running `hb onboard` again.
 
-Several of these counts come from pages that can change without notice. When one can't be read, humblebrag prints an error and uses that site's value from your last saved run, if there is one. For X, humblebrag tries a second source, [FxTwitter](https://github.com/FxEmbed/FxEmbed), before giving up.
+Several of these counts come from pages that can change without notice. When one can't be read, humblebrag prints an error and uses that site's value from your last saved run, if there is one. For X, humblebrag tries three sources before giving up: the embed timeline, the profile page, and [FxTwitter](https://github.com/FxEmbed/FxEmbed).
 
 ### Config file
 
@@ -226,8 +226,8 @@ Put options after the names.
 
 | Option | Description | Default |
 |---|---|---|
-| `--ttl <minutes>` | how long to reuse counts for the most recent days | `360` |
-| `--fresh` | fetch the most recent days again now | off |
+| `--ttl <minutes>` | how long to reuse counts for the last 180 days | `360` |
+| `--fresh` | fetch the last 180 days again now | off |
 | `--no-cache` | fetch all download counts again, and don't save them | off |
 | `-c <n>` | most npm download requests to run at once | `8` |
 | `--rate <n>` | npm download requests per second after the first burst; `0` turns pacing off | `0.4` |
@@ -251,9 +251,9 @@ A user with many scoped packages waits longer on the first run, because npm make
 
 ### If a total looks too low
 
-npm sometimes reports zero downloads for a day and fills in the real number later. humblebrag saves a day's count for good once the day is more than 3 days old, so it can keep a zero that npm has since corrected. `--fresh` doesn't fetch those days again.
+npm sometimes reports zero downloads for a day and fills in the real number weeks later. humblebrag fetches the last 180 days again whenever the cached counts are more than 6 hours old, so it picks up those corrections. To pick them up right away, use `--fresh`.
 
-To check, run the command once with `--no-cache`. If that total is higher, delete the cache and run the command again:
+humblebrag keeps counts older than 180 days for good. To fetch those again too, delete the cache and run the command again:
 
 ```sh
 rm -rf ~/.cache/humblebrag
@@ -268,7 +268,7 @@ humblebrag keeps the number of requests low in five ways:
 1. It asks for up to 128 packages and 365 days in one request, using npm's bulk endpoint.
 2. The bulk endpoint doesn't accept scoped packages such as `@scope/name`, so it requests each of those alone, 540 days at a time.
 3. It looks up each package's first publish date in the npm registry and skips the time before it.
-4. It caches daily counts, so later runs only fetch recent days.
+4. It caches daily counts, so later runs only fetch the last 180 days.
 5. It sends 10 requests right away, then one every 2.5 seconds. If npm still answers with a rate limit error, all requests wait before trying again.
 
 To find a user's packages, humblebrag combines the registry's package list for that user with a search for packages they maintain.

@@ -1,97 +1,154 @@
 # humblebrag
 
-humblebrag counts every npm download of a package or of all packages by one npm user, and the GitHub stars, forks, watchers, and followers that go with them. npm counts start at the first day npm recorded downloads and end at the last day npm has published.
+humblebrag is a command-line tool that adds up your all-time npm downloads and your GitHub stars, forks, watchers, and followers. Give it an npm user and it counts every package they maintain. Give it a package and it counts that package and its GitHub repository.
 
 ```sh
-npx humblebrag ahmadawais
+npx humblebrag ahmadawais --top 5
 ```
 
-`hb` is a shorter name for the same command.
-
-```
-  npm downloads · user ahmadawais · 2015-01-10 → 2026-11-25
+```text
+  npm downloads · user ahmadawais · 2015-01-10 → 2026-12-16
   ─────────────────────────────────────────────
-  TOTAL                 88,010,132
-  packages                     179
-  last 30 days           2,455,344
-  last 365 days         25,405,225
+  TOTAL                 90,180,671
+  packages                     184
+  last 30 days           2,649,257
+  last 365 days         26,372,794
   peak day                 156,749  (2026-06-02)
 
   by year
+  2015          14,287
+  2016          22,639
+  2017          13,344
+  2018          75,621
   2019         182,520
-  2020         405,043  █
+  2020         405,034
   2021       2,472,937  ███
-  2022       8,658,909  ███████████
-  2023      14,177,418  ██████████████████
-  2024      18,294,253  ███████████████████████
-  2025      20,123,210  ██████████████████████████
-  2026      23,569,951  ██████████████████████████████
+  2022       8,658,909  ██████████
+  2023      14,177,418  █████████████████
+  2024      18,294,253  █████████████████████
+  2025      20,123,210  ███████████████████████
+  2026      25,740,499  ██████████████████████████████
 
   top 5 packages
-      16,077,593   18.3%  clear-any-console
-      16,015,001   18.2%  cli-welcome
-      15,497,063   17.6%  cli-handle-error
-      15,464,833   17.6%  cli-handle-unhandled
-      11,668,679   13.3%  cli-check-node
+      16,468,821   18.3%  clear-any-console
+      16,403,616   18.2%  cli-welcome
+      15,727,059   17.4%  cli-handle-error
+      15,694,585   17.4%  cli-handle-unhandled
+      11,780,785   13.1%  cli-check-node
 
   github · user ahmadawais
   ─────────────────────────────────────────────
-  stars                     12,820
-  forks                      1,609
-  watchers                     571
-  followers                  7,126
-  repos                        280  (public, not forks)
+  stars                     12,836
+  forks                      1,607
+  watchers                     572
+  followers                  7,140
+  repos                        282  (public, not forks)
 
-  top 3 repos
-                  stars     forks  watchers
-  corona-cli      1,833       181        37
-  WPGulp          1,753       285        88
-  Emoji-Log         902        72        15
+  top 5 repos
+                               stars     forks  watchers
+  corona-cli                   1,832       180        37
+  WPGulp                       1,750       285        88
+  Emoji-Log                      901        71        15
+  chartli                        836        51         4
+  shades-of-purple-vscode        794        70        10
 ```
+
+npm's daily counts start on 2015-01-10 and usually run a day or two behind today.
+
+## Install
+
+Run it with `npx humblebrag`, or install it globally:
+
+```sh
+npm install -g humblebrag
+```
+
+The global install adds two commands, `humblebrag` and the shorter `hb`. The examples below use `hb`.
+
+You need Node.js 18 or newer on macOS, Linux, or Windows. The first run downloads a native binary for your platform. See [How npx runs a native binary](#how-npx-runs-a-native-binary).
 
 ## Usage
 
+| Command | What it counts |
+|---|---|
+| `hb <name>` | npm downloads and GitHub stats for a user or a package |
+| `hb npm <name>...` | npm downloads only |
+| `hb user <name>` | npm downloads for a user, when a package has the same name |
+| `hb gh <login>...` | GitHub stats only, for users or orgs |
+| `hb gh <owner/repo>...` | GitHub stats only, for specific repos |
+| `hb contrib <login>` | merged pull requests to public repos the user doesn't own |
+| `hb onboard` | nothing; it sets up a [profile](#profiles) |
+
+`hb npm` and `hb gh` add several names together:
+
 ```sh
-hb <name>                          # npm and GitHub for a user or a package
-hb npm <name>                      # npm downloads only
-hb gh <login>                      # GitHub only: a user or an org
-hb gh <owner/repo>                 # GitHub only: one repo
-hb gh vuejs vitejs                 # several GitHub targets, added together
-hb contrib <login>                 # merged PRs to repos you don't own
-hb onboard                         # set up a profile
-hb npm react vue svelte            # several packages, added together
-hb npm ~<user>                     # an npm user, when the name is also a package
-hb ahmadawais --gh AhmadAwais      # GitHub login differs from the npm name
+hb npm react vue svelte
+hb gh vuejs vitejs
+```
+
+When a name is both a package and a user, `hb <name>` picks the package. Use `hb user <name>` to get the user.
+
+### GitHub account
+
+For an npm user, humblebrag looks up the GitHub account with the same login. For a package, it uses the repository in the package's `package.json`. If neither is right, pass the GitHub login or repo yourself:
+
+```sh
+hb ahmadawais --gh AhmadAwais
+```
+
+User and org totals cover the public repos the account owns, without forks. GitHub follower counts cover users, not orgs.
+
+### GitHub token
+
+humblebrag works without a GitHub token, but GitHub then allows only 60 requests an hour, and user and org totals leave out watchers. `hb contrib` always needs a token.
+
+humblebrag uses the first token it finds in `GITHUB_TOKEN`, `GH_TOKEN`, or the GitHub CLI. If you use the GitHub CLI, `gh auth login` is all the setup you need. humblebrag sends the token only to api.github.com.
+
+### Reports
+
+Save the results as a web page, as JSON, or both:
+
+```sh
 hb ahmadawais --html report.html --json report.json
 ```
 
-Run it with `npx humblebrag`, or install it with `npm i -g humblebrag` to get the `humblebrag` and `hb` commands.
-
-For an npm user, the GitHub part uses the same login. For a package, it uses the repository in the package's `package.json`. GitHub counts cover public repos the account owns and leave out forks. They match what [starz](https://github.com/yyx990803/starz) and [forkz](https://github.com/ahmadawais/forkz) report, plus watchers and followers.
-
-GitHub allows 60 requests an hour without a token, which is enough for most users but leaves out watchers. humblebrag uses `GITHUB_TOKEN`, `GH_TOKEN`, or the GitHub CLI's login (`gh auth token`) when one is there. The token is only sent to api.github.com.
-
-The `--html` file is one self-contained page. It has monthly, yearly, and cumulative charts, and a table of packages you can sort and filter. Click a package to chart it alone.
-
-When a name is both a package and a user, humblebrag picks the package and prints the command for the user.
+The HTML report is one self-contained file. It charts downloads by month, by year, and as a running total, and lists every package in a table you can sort and filter. Click a package to chart it alone. The HTML report needs npm data, so `--html` doesn't work with `hb gh` or `hb contrib`.
 
 ## Profiles
 
-A profile groups everything that counts as your work under one name. Run `hb onboard` to make one. It asks for:
+A profile groups all your accounts under one name, so one command totals them. Create or update one with:
 
-- npm users and packages
-- GitHub users, orgs, and repos
-- whether to track your merged PRs to other people's repos
-- your handles on X, Instagram, LinkedIn, Reddit, YouTube, Bluesky, Mastodon, Stack Overflow, and Hacker News. humblebrag reads their public follower counts, karma, or reputation without logging in.
-- your follower counts on sites it can't read, such as Quora. You type these in and update them by running `hb onboard` again.
+```sh
+hb onboard
+```
 
-X counts come from X's embed timeline, with [FxTwitter](https://github.com/FxEmbed/FxEmbed) as a fallback. Instagram, LinkedIn, and Reddit counts come from the pages these sites serve to link previews. YouTube also gives total channel views, and Stack Overflow gives people reached and answers. For several accounts on one site, use a list, such as `"youtube": ["@AhmadAwais", "@AhmadAwaisUrdu"]`. The accounts are shown one by one and added together in the history.
+It asks for your npm users and packages, your GitHub accounts, whether to track your merged pull requests, and your social accounts. Then run `hb <profile>` to see everything, including one total audience: your followers and subscribers on every site, plus your GitHub followers.
 
-Any of these can stop working when a site changes its pages. When one fails, humblebrag says so and uses the site's value from the last history line.
+Each `hb <profile>` run saves the day's numbers and prints what changed since the last day you ran it.
 
-Then `hb <profile>` shows all of it with one total audience. Each run also writes one line per day to `history-<profile>.jsonl` and prints what changed since the last day you ran it. A year of daily runs is about 100 KB.
+### Social accounts
 
-The config lives at `~/.config/humblebrag/config.json`. If you tell `hb onboard` to save it somewhere else, such as a dotfiles repo, it links the default path to that file. The history and contribution records go in the same folder as the config. `HUMBLEBRAG_CONFIG` overrides the path.
+humblebrag reads these public counts without logging in:
+
+| Site | Config key | Value to enter | What it reads |
+|---|---|---|---|
+| X | `x` | handle | followers |
+| Instagram | `instagram` | handle | followers |
+| LinkedIn | `linkedin` | the name in `linkedin.com/in/<name>` | followers |
+| YouTube | `youtube` | handle, such as `@AhmadAwais` | subscribers and channel views |
+| Bluesky | `bluesky` | handle, such as `name.bsky.social` | followers |
+| Mastodon | `mastodon` | account, such as `user@mastodon.social` | followers |
+| Reddit | `reddit` | username | followers, or karma if there are none |
+| Stack Overflow | `stackoverflow` | the number in your profile URL | reputation, people reached, and answers |
+| Hacker News | `hackernews` | username | karma |
+
+For any other site, such as Quora, type in your follower count and update it by running `hb onboard` again.
+
+Several of these counts come from pages that can change without notice. When one can't be read, humblebrag prints an error and uses that site's value from your last saved run, if there is one. For X, humblebrag tries a second source, [FxTwitter](https://github.com/FxEmbed/FxEmbed), before giving up.
+
+### Config file
+
+`hb onboard` writes `~/.config/humblebrag/config.json`. You can also edit it by hand:
 
 ```json
 {
@@ -100,97 +157,166 @@ The config lives at `~/.config/humblebrag/config.json`. If you tell `hb onboard`
       "npm": ["~ahmadawais"],
       "github": ["ahmadawais", "CommandCodeAI"],
       "contributions": true,
-      "social": { "x": "MrAhmadAwais", "linkedin": "mrahmadawais", "youtube": "@AhmadAwais", "stackoverflow": "950111", "quora": 1200 }
+      "social": {
+        "x": "MrAhmadAwais",
+        "linkedin": "mrahmadawais",
+        "youtube": ["@AhmadAwais", "@AhmadAwaisUrdu"],
+        "stackoverflow": "950111",
+        "quora": 1200
+      }
     }
   }
 }
 ```
 
+- In `npm`, a `~` before a name means an npm user. Without it, humblebrag checks for a package first, then a user.
+- In `github`, put your own login first. humblebrag looks up merged pull requests for that login.
+- In `social`, use a list for several accounts on one site. A plain number is a follower count you keep up to date yourself, except for `stackoverflow`, where it's your user ID.
+
+To keep the config somewhere else, such as a dotfiles repo, give `hb onboard` that path. On macOS and Linux it links the default path to your file. You can also set `HUMBLEBRAG_CONFIG` to the path.
+
+### Saved records
+
+humblebrag keeps two kinds of records:
+
+- `history-<profile>.jsonl` has one line per day with that day's totals.
+- `contributions-<login>.json` has every merged pull request found so far.
+
+They go in the same folder as the config file, or in `~/.local/share/humblebrag` if you don't have one. Set `record_dir` at the top level of the config to use another folder.
+
 ## Contributions
 
-`hb contrib <login>` lists merged pull requests to public repos you don't own, sorted by the repo's stars. With a profile, repos owned by any of its GitHub accounts are left out too. Every run merges the results into `contributions-<login>.json`, so a PR stays in the record even if GitHub stops returning it. This needs a GitHub token. GitHub search returns at most 1,000 results per query, so humblebrag searches one year at a time.
+```sh
+hb contrib ahmadawais
+```
+
+This lists the public repos that merged the user's pull requests, sorted by stars, and leaves out repos the user owns. If the name is also a profile, it leaves out repos owned by any of the profile's GitHub accounts.
+
+Each run adds new pull requests to the saved record and keeps the old ones, even if GitHub stops returning them. Use `--no-record` to leave the record alone.
+
+GitHub search returns at most 1,000 results per query. humblebrag searches one year at a time, so the limit applies to each year.
 
 ## Options
 
-```
---gh <target>       GitHub login or owner/repo, when it differs from the npm name
---no-profile        ignore a profile with the same name
---all               list every package, repo and contribution
---no-record         hb contrib: don't update the record file
---from YYYY-MM-DD   start date (default 2015-01-10, the first day npm has data)
---to   YYYY-MM-DD   end date (default: the last day npm has data)
---json <file>       write npm daily and per-package monthly totals, and GitHub counts, as JSON
---html <file>       write an interactive HTML report
---top <n>           number of packages and repos to list (default 25)
--c <n>              max concurrent requests (default 8)
---ttl <minutes>     reuse cached recent days for this long (default 360)
---fresh             fetch recent days again now
---no-cache          don't read or write the cache
---rate <n>          sustained requests per second to the downloads API (default 0.4)
---burst <n>         requests sent before pacing starts (default 10)
---exact             count downloads from before a package's first publish
--V, --version       print the version
-```
+Put options after the names.
 
-## How it fetches the data
+**What to count**
 
-The npm downloads API at api.npmjs.org blocks a client after about 20 quick requests. After that it allows about one request every 2.5 seconds. Each request costs time, so humblebrag sends as few as it can.
+| Option | Description | Default |
+|---|---|---|
+| `--gh <target>` | GitHub login or `owner/repo`, when it differs from the npm name | same as the npm name |
+| `--from <YYYY-MM-DD>` | first day of npm downloads to count | `2015-01-10` |
+| `--to <YYYY-MM-DD>` | last day of npm downloads to count | the last day npm has published |
+| `--exact` | also count downloads from before a package's first publish | off |
+| `--no-profile` | ignore a profile with the same name | off |
+| `--no-record` | don't update the contributions record | off |
 
-1. The bulk endpoint takes up to 128 packages and 365 days in one request. A user with 170 packages and 12 years of history needs about 24 requests. One request per package per period would take about 2,000.
-2. The bulk endpoint rejects scoped packages like `@scope/name`. humblebrag requests each scoped package alone, 540 days at a time, which is the longest range the API accepts.
-3. humblebrag reads each package's first publish date from registry.npmjs.org. That host has no such limit. It then skips the years before the first publish, so older bulk requests carry fewer packages.
-4. humblebrag stores daily counts in `~/.cache/humblebrag`. npm doesn't change a day's count after 3 days, so humblebrag never fetches those days again. It reuses the most recent days for 6 hours.
-5. A token bucket paces requests to stay under the limit. When npm still answers 429, every request waits, so the client doesn't dig deeper into the block.
+**Output**
 
-These numbers come from `ahmadawais`, which has 179 packages and data from 2015 to 2026:
+| Option | Description | Default |
+|---|---|---|
+| `--top <n>` | how many packages and repos to list | `25` |
+| `--all` | list every package, repo, and contribution | off |
+| `--json <file>` | write the results as JSON | off |
+| `--html <file>` | write an HTML report | off |
+| `-V`, `--version` | print the version; use it alone | |
+| `-h`, `--help` | print the help text; use it alone | |
+
+**Fetching and cache**
+
+| Option | Description | Default |
+|---|---|---|
+| `--ttl <minutes>` | how long to reuse counts for the most recent days | `360` |
+| `--fresh` | fetch the most recent days again now | off |
+| `--no-cache` | fetch all download counts again, and don't save them | off |
+| `-c <n>` | most npm download requests to run at once | `8` |
+| `--rate <n>` | npm download requests per second after the first burst; `0` turns pacing off | `0.4` |
+| `--burst <n>` | npm download requests to send before pacing starts | `10` |
+
+`--exact` matters when a package reuses the name of a deleted one. By default, humblebrag leaves out the older package's downloads.
+
+## How long it takes
+
+The first run for a user with many packages can take a couple of minutes. The npm downloads API blocks clients that send too many requests at once, so humblebrag paces itself. Later runs reuse cached counts.
+
+These are npm fetch times for `ahmadawais`, with 184 packages and data since 2015:
 
 | Run | Requests | Time |
 |---|---|---|
-| First run, empty cache | 42 | 1 to 2 minutes, almost all of it waiting on the rate limit |
+| First run, empty cache | 42 | 2 minutes |
 | Again within 6 hours | 0 | 0.3 seconds |
-| Again after 6 hours | about 14 | 1 to 2 seconds |
+| Again after 6 hours | 14 | 11 seconds |
 
-A user with many scoped packages takes longer on the first run, because each scoped package needs its own requests.
+A user with many scoped packages waits longer on the first run, because npm makes humblebrag request each scoped package on its own.
 
-## Notes
+### If a total looks too low
 
-- npm has daily download counts from 2015-01-10. It has no counts for earlier days.
-- npm returns zeros for days it hasn't processed yet. humblebrag asks npm for the last processed day and stops there.
-- A user's packages are the packages the registry lists for that user plus the packages a `maintainer:<user>` search returns.
-- npm lets a new owner reuse the name of a deleted package. By default, humblebrag leaves out downloads from before the current package's first publish. `--exact` counts them.
+npm sometimes reports zero downloads for a day and fills in the real number later. humblebrag saves a day's count for good once the day is more than 3 days old, so it can keep a zero that npm has since corrected. `--fresh` doesn't fetch those days again.
+
+To check, run the command once with `--no-cache`. If that total is higher, delete the cache and run the command again:
+
+```sh
+rm -rf ~/.cache/humblebrag
+```
+
+This removes only cached counts and the downloaded binary. Your config and records are stored elsewhere. If you set `XDG_CACHE_HOME`, the cache is in its `humblebrag` folder instead.
+
+## How it fetches npm data
+
+humblebrag keeps the number of requests low in five ways:
+
+1. It asks for up to 128 packages and 365 days in one request, using npm's bulk endpoint.
+2. The bulk endpoint doesn't accept scoped packages such as `@scope/name`, so it requests each of those alone, 540 days at a time.
+3. It looks up each package's first publish date in the npm registry and skips the time before it.
+4. It caches daily counts, so later runs only fetch recent days.
+5. It sends 10 requests right away, then one every 2.5 seconds. If npm still answers with a rate limit error, all requests wait before trying again.
+
+To find a user's packages, humblebrag combines the registry's package list for that user with a search for packages they maintain.
 
 ## How npx runs a native binary
 
-The `humblebrag` npm package is a short Node script plus the SHA-256 sum of each prebuilt binary. On first run the script downloads the binary for your OS and CPU from the matching GitHub release, checks it against the sum, and caches it in `~/.cache/humblebrag/bin/`. Later runs start the cached binary directly. It needs Node 18 or newer.
+humblebrag is written in Rust. The npm package holds a small Node.js script and the SHA-256 checksum of each prebuilt binary. On the first run of each version, the script downloads the binary for your platform from the matching [GitHub release](https://github.com/ahmadawais/humblebrag/releases), verifies its checksum, and caches it. Later runs start the cached binary.
 
-| Binary | Platform |
+| Platform | Binary |
 |---|---|
-| `humblebrag-darwin-arm64` | macOS on Apple silicon |
-| `humblebrag-darwin-x64` | macOS on Intel |
-| `humblebrag-linux-x64` | Linux x64, static musl build |
-| `humblebrag-linux-arm64` | Linux arm64, static musl build |
-| `humblebrag-win32-x64.exe` | Windows x64 |
+| macOS, Apple silicon | `humblebrag-darwin-arm64` |
+| macOS, Intel | `humblebrag-darwin-x64` |
+| Linux, x64 | `humblebrag-linux-x64` |
+| Linux, arm64 | `humblebrag-linux-arm64` |
+| Windows, x64 | `humblebrag-win32-x64.exe` |
 
-## Build from source
+The Linux binaries are static musl builds.
 
-humblebrag is written in Rust.
+## Development
+
+Build and run from source with Cargo:
 
 ```sh
 cargo build --release
 ./target/release/humblebrag ahmadawais
 ```
 
-`scripts/install.sh` builds it and copies the binary to `~/.local/bin`.
+To install your build as `humblebrag` and `hb` in `~/.local/bin`, run `scripts/install.sh`.
 
-## Release
+### Release
 
-Every push to `main` builds the five binaries and publishes them as a GitHub release, with a `SHA256SUMS` file. The version is the major and minor from `Cargo.toml` plus the next free patch number. With `Cargo.toml` at 0.1.0 and v0.1.4 released, the next push makes v0.1.5. To start 0.2, set `Cargo.toml` to 0.2.0.
+Releases have two steps: GitHub Actions builds the binaries, then you publish to npm.
 
-Publishing to npm is manual. Run `pnpm release` on your machine. It finds the GitHub releases newer than the version on npm and publishes each one. For each, it builds the package, installs it in a temp folder, runs it to test the download, then publishes. npm asks you to approve each publish in the browser with a passkey or Touch ID. No npm token is stored anywhere.
+1. Push to `main`. The release workflow builds the five binaries and creates a GitHub release with a `SHA256SUMS` file. It skips pushes that change only Markdown files, the license, `scripts/release.sh`, or the CI workflow.
+2. On a Mac, run `pnpm release`. It tests and publishes every GitHub release newer than the version on npm. npm asks you to approve each publish in the browser. You need the [GitHub CLI](https://cli.github.com), logged in.
 
-- `pnpm release --latest` publishes only the newest release.
-- `pnpm release --dry-run` builds and tests without publishing.
+The workflow takes the major and minor version from `Cargo.toml` and picks the next free patch number. With `0.1.0` in `Cargo.toml` and `v0.1.4` released, the next release is `v0.1.5`. To start `0.2`, set the version in `Cargo.toml` to `0.2.0`.
+
+| Command | What it does |
+|---|---|
+| `pnpm release` | publishes every unpublished release, oldest first |
+| `pnpm release --latest` | publishes only the newest release |
+| `pnpm release --dry-run` | builds and tests without publishing |
+
+## Related
+
+[starz](https://github.com/yyx990803/starz) counts GitHub stars, and [forkz](https://github.com/ahmadawais/forkz) counts forks.
 
 ## License
 
-MIT
+[MIT](LICENSE)
